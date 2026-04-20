@@ -1,0 +1,15 @@
+[Unit]
+Description=MaainHome Kiosk Activation Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=maainhome
+WorkingDirectory=/home/maainhome
+ExecStart=/home/maainhome/scripts/kiosk-init.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

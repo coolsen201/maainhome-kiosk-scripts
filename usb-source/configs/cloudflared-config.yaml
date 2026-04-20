@@ -1,0 +1,10 @@
+tunnel: maainhome-kiosk
+credentials-file: /home/maainhome/.cloudflared/tunnel-creds.json
+
+ingress:
+  - hostname: api.maahome.in
+    path: /admin
+    service: http://localhost:5005
+  - hostname: api.maahome.in
+    service: http://localhost:5000
+  - service: http_status:404

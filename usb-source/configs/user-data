@@ -1,0 +1,26 @@
+#cloud-config
+autoinstall:
+  version: 1
+  interactive-sections:
+    - none
+  early-commands:
+    - echo "MaainHome Kiosk - Starting Automated Install..."
+  storage:
+    layout:
+      name: direct
+  late-commands:
+    - curtin in-target -- bash -c "mkdir -p /home/maainhome/scripts"
+    - curtin in-target -- bash -c "mkdir -p /mnt_usb && mount -L MAAINHOME /mnt_usb || true"
+    - curtin in-target -- bash -c "cp -r /mnt_usb/scripts/* /home/maainhome/scripts/ || true"
+    - curtin in-target -- bash -c "cp /mnt_usb/configs/maainhome-kiosk.service /etc/systemd/system/ || true"
+    - curtin in-target -- bash -c "systemctl enable maainhome-kiosk.service || true"
+    - curtin in-target -- bash -c "chmod +x /home/maainhome/scripts/*.sh || true"
+    - curtin in-target -- bash -c "chown -R maainhome:maainhome /home/maainhome/scripts"
+  user-data:
+    package_upgrade: false
+    users:
+      - name: maainhome
+        groups: [sudo, video, audio]
+        shell: /bin/bash
+        sudo: ['ALL=(ALL) NOPASSWD:ALL']
+        lock_passwd: true
