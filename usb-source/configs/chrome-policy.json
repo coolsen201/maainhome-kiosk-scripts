@@ -1,0 +1,12 @@
+{
+  "VideoCaptureAllowed": ["https://www.maahome.in/*", "file://*"],
+  "AudioCaptureAllowed": ["https://www.maahome.in/*", "file://*"],
+  "ShowSearchEngineChoiceScreen": false,
+  "PasswordManagerEnabled": false,
+  "RestoreOnStartup": 4,
+  "ShowRestorePagesBubble": false,
+  "PrivacySandboxSettings3Enabled": false,
+  "PrivacySandboxSettings4Enabled": false,
+  "PromotionsEnabled": false,
+  "TranslateEnabled": false
+}

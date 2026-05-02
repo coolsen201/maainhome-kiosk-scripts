@@ -36,8 +36,7 @@ for required in \
 	"$SOURCE_DIR/prepare-kiosk.sh" \
 	"$SOURCE_DIR/install-on-lubuntu-from-usb.sh" \
 	"$SOURCE_DIR/configs/kiosk-init.sh" \
-	"$SOURCE_DIR/configs/kiosk-registration.sh" \
-	"$SOURCE_DIR/scan-wifi-qr.sh"
+	"$SOURCE_DIR/configs/kiosk-registration.sh"
 do
 	if [ ! -f "$required" ]; then
 		echo "GitHub sync skipped: required file missing: $required"
@@ -47,7 +46,6 @@ done
 
 rsync -a --delete --exclude 'mnt_iso' --exclude 'mnt_master' --exclude '*.iso' "$SOURCE_DIR/" "$TOOLKIT_DIR/"
 rsync -a "$SOURCE_DIR/configs/"*.sh "$SCRIPT_DIR/"
-cp "$SOURCE_DIR/scan-wifi-qr.sh" "$SCRIPT_DIR/"
 chmod +x "$SCRIPT_DIR/"*.sh
 chown -R maainhome:maainhome "$SCRIPT_DIR" "$TOOLKIT_DIR"
 

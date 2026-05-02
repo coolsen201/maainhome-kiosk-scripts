@@ -76,9 +76,40 @@ if ! apt-get update -qq 2>/dev/null; then
     apt-get update -qq
 fi
 
-log "Installing required packages (openbox, chromium, unclutter, xterm, QR tools, acl)..."
-apt-get install -y openbox chromium-browser unclutter xterm x11-xserver-utils zbar-tools curl network-manager rsync matchbox-keyboard acl
-ok "Packages installed."
+log "Installing required packages (openbox, unclutter, xterm, network-manager, qrencode, fbi, acl)..."
+apt-get install -y openbox unclutter xterm x11-xserver-utils curl network-manager rsync matchbox-keyboard qrencode fbi acl
+
+# CRITICAL BUG FIX: Ubuntu 24.04 'chromium-browser' package is a snap wrapper.
+# If the machine cannot reach the Snap Store, installation fails.
+# We switch to Google Chrome (.deb) for a more reliable, non-snap kiosk browser.
+log "Installing Google Chrome (bypassing Snap Store dependency)..."
+if ! command -v google-chrome &> /dev/null; then
+    CHROME_DEB="/tmp/google-chrome-stable_current_amd64.deb"
+    curl -L -o "$CHROME_DEB" https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+    apt-get install -y "$CHROME_DEB"
+    rm -f "$CHROME_DEB"
+    ok "Google Chrome installed."
+else
+    ok "Google Chrome is already installed."
+fi
+
+# NEW: Install Chrome Enterprise Policy to suppress popups (Keyring, Camera, etc.)
+log "Installing Chrome Enterprise Policy..."
+mkdir -p /etc/opt/chrome/policies/managed
+if [ -f "${USB_SOURCE_DIR}/configs/chrome-policy.json" ]; then
+    cp "${USB_SOURCE_DIR}/configs/chrome-policy.json" /etc/opt/chrome/policies/managed/policy.json
+    chmod 644 /etc/opt/chrome/policies/managed/policy.json
+    ok "Chrome policy installed to /etc/opt/chrome/policies/managed/policy.json"
+else
+    log "WARNING: configs/chrome-policy.json not found, skipping policy install."
+fi
+
+# CLEANUP: Clear any existing Chrome profile to ensure a fresh start with policies
+log "Clearing any existing Chrome profile for '${KIOSK_USER}'..."
+rm -rf "/home/${KIOSK_USER}/.config/google-chrome"
+rm -rf "/home/${KIOSK_USER}/.cache/google-chrome"
+ok "Chrome profile cleared."
+
 
 # =============================================
 # STEP 3: Configure display manager auto-login
@@ -150,6 +181,12 @@ unclutter -idle 3 -root &
 # Wait a moment for the display to settle
 sleep 2
 
+# Wait until the boot provisioner completes Step 25.
+# This prevents Chromium from racing ahead while technician setup is active on TTY1.
+while [ ! -f /run/maainhome/provisioner-ready ]; do
+    sleep 1
+done
+
 # Hand over to the MaainHome Kiosk Orchestrator
 # This handles WiFi check, registration, and app launch.
 bash /home/${KIOSK_USER}/scripts/kiosk-init.sh
@@ -181,8 +218,8 @@ cat > "${OPENBOX_DIR}/rc.xml" << RC_XML
   </mouse>
 
   <applications>
-    <!-- Force Chromium to always be maximized/fullscreen -->
-    <application class="Chromium-browser">
+    <!-- Force Chrome to always be maximized/fullscreen -->
+    <application class="Google-chrome">
       <fullscreen>yes</fullscreen>
       <maximized>yes</maximized>
       <decor>no</decor>
@@ -204,12 +241,34 @@ if [ -d "${SCRIPT_SOURCE}" ]; then
     cp "${SCRIPT_SOURCE}/kiosk-registration.sh" "${SCRIPTS_DIR}/"
     cp "${SCRIPT_SOURCE}/kiosk-init.sh" "${SCRIPTS_DIR}/"
     cp "${SCRIPT_SOURCE}/app-sync.sh" "${SCRIPTS_DIR}/" 2>/dev/null || true
-  cp "${USB_SOURCE_DIR}/scan-wifi-qr.sh" "${SCRIPTS_DIR}/" 2>/dev/null || true
     chmod +x "${SCRIPTS_DIR}"/*.sh
     ok "Scripts copied to ${SCRIPTS_DIR}."
 else
     log "WARNING: configs/ directory not found next to script. Skipping script copy."
 fi
+
+# NEW: Copy WiFi Provisioning tools from wifi/ directory
+WIFI_SOURCE="${USB_SOURCE_DIR}/wifi"
+if [ -d "${WIFI_SOURCE}" ]; then
+    log "Step 6B: Installing WiFi Provisioner tools..."
+    cp "${WIFI_SOURCE}/boot-provisioner.sh" "${SCRIPTS_DIR}/"
+    cp "${WIFI_SOURCE}/provisioner.py" "${SCRIPTS_DIR}/"
+    chmod +x "${SCRIPTS_DIR}/boot-provisioner.sh"
+    chmod +x "${SCRIPTS_DIR}/provisioner.py"
+    ok "Provisioner tools installed to ${SCRIPTS_DIR}."
+fi
+
+# NEW: Install Systemd Services
+log "Step 6C: Installing Systemd Services..."
+if [ -f "${SCRIPT_SOURCE}/maainhome-provisioner.service" ]; then
+    cp "${SCRIPT_SOURCE}/maainhome-provisioner.service" /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable maainhome-provisioner.service
+    ok "maainhome-provisioner service enabled."
+fi
+systemctl disable maainhome-kiosk.service 2>/dev/null || true
+rm -f /etc/systemd/system/multi-user.target.wants/maainhome-kiosk.service
+ok "Kiosk launch will run from the Openbox session, where DISPLAY is available."
 
 log "Step 6A: Saving a maintenance copy of usb-source on the device..."
 mkdir -p "/home/${KIOSK_USER}/usb-source"
@@ -240,13 +299,15 @@ echo "    ✅ Openbox installed and set as the only desktop session"
 echo "    ✅ Auto-login → ${KIOSK_USER} user → Openbox"
 echo "    ✅ Mouse cursor hidden when idle"
 echo "    ✅ Screen blanking disabled"
-echo "    ✅ Chromium launches fullscreen in kiosk mode via Openbox autostart"
+echo "    ✅ Google Chrome launches fullscreen in kiosk mode via Openbox autostart"
 echo "    ✅ WiFi setup: press Ctrl+Shift+W to configure WiFi"
 echo "    ✅ All standard keybindings and right-click menus removed"
 echo "    ✅ USB kiosk toolkit saved for maintenance in ~/usb-source"
 echo ""
 echo "  Next step: Reboot the machine."
 echo ""
-echo "  To add WiFi after boot:"
-echo "    Press Ctrl + Shift + W  (a terminal will open)"
+echo "  To add WiFi after boot:
+    1. Connect to WiFi: MaainHome-Setup
+    2. Visit: http://10.42.0.1:8787/setup
+"
 echo ""

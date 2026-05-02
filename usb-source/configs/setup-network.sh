@@ -1,6 +1,6 @@
 #!/bin/bash
 # MaainHome - Network Setup Utility
-# Purpose: Ensures internet connectivity via WiFi QR or manual selection.
+# Purpose: Ensures internet connectivity via Hotspot provisioning or manual selection.
 
 SCRIPTS_DIR="/home/maainhome/scripts"
 
@@ -15,18 +15,16 @@ echo "========================================"
 echo "    MaainHome Network Setup"
 echo "========================================"
 
-# 1. Try QR Scan first (High Speed)
-if [ -f "$SCRIPTS_DIR/scan-wifi-qr.sh" ]; then
-    echo "Standard Step: Please show the WiFi QR code to the camera."
-    $SCRIPTS_DIR/scan-wifi-qr.sh
-    if [ $? -eq 0 ]; then
-        echo "Connected successfully via QR."
-        exit 0
-    fi
-fi
+# 1. Hotspot Provisioning (New Recommended Process)
+echo "----------------------------------------"
+echo "RECOMMENDED: Use the Setup Hotspot"
+echo "1. Connect your phone/laptop to WiFi: 'MaainHome-Setup'"
+echo "2. Open browser to: http://10.42.0.1:8787/setup"
+echo "----------------------------------------"
+echo "Or use manual selection below:"
 
 # 2. Fallback to Manual List
-echo "QR Scan failed or skipped. Scanning for available networks..."
+echo "Scanning for available networks..."
 # Get unique SSIDs, removing empty lines and the header
 NETWORKS=$(nmcli -t -f SSID device wifi list | grep -v '^$' | sort -u)
 

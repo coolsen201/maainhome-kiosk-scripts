@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaainHome | Kiosk Flow Presentation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #030712; /* Deep Slate/Indigo */
+      --card-bg: rgba(31, 41, 55, 0.4);
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f9fafb;
+      --muted: #9ca3af;
+      --accent-1: #3b82f6; /* Blue */
+      --accent-2: #8b5cf6; /* Violet */
+      --accent-3: #10b981; /* Emerald */
+      --accent-4: #f97316; /* Orange */
+      --accent-5: #ec4899; /* Pink */
+      --gradient: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+    }
+
+    * {
+      box-sizing: border-box;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    body {
+      margin: 0;
+      font-family: 'Outfit', sans-serif;
+      background-color: var(--bg);
+      background-image: 
+        radial-gradient(circle at 0% 0%, rgba(59, 130, 246, 0.15) 0%, transparent 40%),
+        radial-gradient(circle at 100% 100%, rgba(139, 92, 246, 0.15) 0%, transparent 40%);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 60px 24px;
+    }
+
+    header {
+      margin-bottom: 60px;
+      text-align: left;
+    }
+
+    h1 {
+      margin: 0 0 16px;
+      font-size: 3.5rem;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      background: var(--gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    p.lead {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.25rem;
+      font-weight: 300;
+      max-width: 800px;
+    }
+
+    section {
+      position: relative;
+      background: var(--card-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 32px;
+      padding: 40px;
+      margin-bottom: 40px;
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+    }
+
+    section:hover {
+      border-color: rgba(255, 255, 255, 0.2);
+      transform: translateY(-4px);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 6px 16px;
+      background: var(--gradient);
+      border-radius: 100px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 16px;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 2rem;
+      font-weight: 600;
+    }
+
+    p.note {
+      margin: 0 0 32px;
+      color: var(--muted);
+      font-size: 1rem;
+    }
+
+    .mermaid {
+      background: rgba(255, 255, 255, 0.02);
+      border-radius: 20px;
+      padding: 24px;
+      overflow-x: auto;
+    }
+
+    /* Mermaid Style Overrides */
+    .node rect, .node circle, .node polygon {
+      stroke-width: 2px !important;
+    }
+
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: 0.9em;
+      color: var(--accent-1);
+    }
+
+    @media (max-width: 768px) {
+      h1 { font-size: 2.5rem; }
+      section { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>MaainHome Ecosystem</h1>
+      <p class="lead">The future of secure home intercom technology. From physical hardware deployment to global cloud management.</p>
+    </header>
+
+    <!-- NEW PITCH FLOW SECTION -->
+    <section>
+      <div class="badge" style="background: linear-gradient(135deg, #f97316 0%, #ec4899 100%);">Pitch Strategy</div>
+      <h2>The MaainHome Experience</h2>
+      <p class="note">High-level journey of a station from unboxing to remote global operation.</p>
+      <div class="mermaid">
+graph LR
+    D["🖥️ Device (Gate)"] -- "Activation PIN" --> A["🛡️ Admin Approval"]
+    A -- "Secure Key Sync" --> C["☁️ Cloud Configuration"]
+    C -- "Direct Redirect" --> H["🏠 Home Station UI"]
+    H <--> R["📱 Remote Viewer"]
+    
+    %% Color Themes
+    style D fill:#f97316,stroke:#fff,stroke-width:2px,color:#fff
+    style A fill:#3b82f6,stroke:#fff,stroke-width:2px,color:#fff
+    style C fill:#8b5cf6,stroke:#fff,stroke-width:2px,color:#fff
+    style H fill:#10b981,stroke:#fff,stroke-width:2px,color:#fff
+    style R fill:#ec4899,stroke:#fff,stroke-width:2px,color:#fff
+      </div>
+    </section>
+
+    <section>
+      <div class="badge">Technical Workflow</div>
+      <h2>Full End-to-End Flow</h2>
+      <p class="note">Comprehensive guide covering office build, OS installation, and automated sync paths.</p>
+      <div class="mermaid">
+flowchart TD
+    A[Office: Prepare USB] --> A1[Run prepare-single-bootable-usb.sh]
+    A1 --> A2[Burn Lubuntu ISO + Copy usb-source]
+    A2 --> B[Ship USB to Client]
+
+    B --> C[Client PC: Boot & Install Lubuntu]
+    C --> D[Run install-on-lubuntu-from-usb.sh]
+    D --> E[prepare-kiosk.sh configures system]
+    E --> F[Reboot into Auto-login Kiosk]
+
+    F --> G{Internet?}
+    G -- No --> H[WiFi Setup UI] --> G
+    G -- Yes --> I{Registered?}
+
+    I -- No --> J[Generate UUID & PIN]
+    J --> K[Show Activation Screen]
+    K --> L[Admin Approves in CCC]
+    L --> M[Receive Secure Key]
+    M --> N[Launch MaainHome URL]
+
+    I -- Yes --> O[Validate Secure Key]
+    O -- Expired --> J
+    O -- Valid --> N
+
+    N --> P[Station Live on maahome.in]
+    
+    %% Styling
+    style A fill:#1e293b,stroke:#3b82f6,color:#fff
+    style F fill:#1e293b,stroke:#10b981,color:#fff
+    style K fill:#1e293b,stroke:#f97316,color:#fff
+    style N fill:#1e293b,stroke:#8b5cf6,color:#fff
+      </div>
+    </section>
+
+    <section>
+      <div class="badge" style="background: linear-gradient(135deg, #10b981 0%, #3b82f6 100%);">Operations</div>
+      <h2>Update & Reboot Logic</h2>
+      <p class="note">Distinguishing between light web updates and critical system-level shell updates.</p>
+      <div class="mermaid">
+flowchart TD
+    Update[Need to update?] --> Target{What changed?}
+    
+    Target -- "Web UI" --> Web[Deploy to maahome.in]
+    Web --> Sync1[Loads on next refresh]
+    
+    Target -- "Kiosk Scripts" --> Git[Push to GitHub main]
+    Git --> Reboot[Device Reboots]
+    Reboot --> Sync2[app-sync.sh pullls updates]
+    Sync2 --> Done[New logic active]
+
+    style Web fill:#1e293b,stroke:#3b82f6,color:#fff
+    style Git fill:#1e293b,stroke:#ec4899,color:#fff
+    style Done fill:#1e293b,stroke:#10b981,color:#fff
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+    mermaid.initialize({ 
+      startOnLoad: true, 
+      theme: 'dark',
+      themeVariables: {
+        fontFamily: 'Outfit',
+        primaryColor: '#3b82f6',
+        primaryTextColor: '#fff',
+        primaryBorderColor: '#fff',
+        lineColor: '#6e6257'
+      }
+    });
+  </script>
+</body>
+</html>

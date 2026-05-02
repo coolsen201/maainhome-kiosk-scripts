@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MaainHome | Admin Station</title>
+    <style>
+        :root {
+            --primary: #FFD700; /* Sunflower Yellow */
+            --bg: #0A0F1E;
+            --card-bg: rgba(255, 255, 255, 0.05);
+            --text: #FFFFFF;
+            --accent: #FF3B3B; /* Shine Royal Red */
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', -apple-system, system-ui, sans-serif;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .dashboard {
+            width: 100%;
+            max-width: 900px;
+            background: var(--card-bg);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 215, 0, 0.1);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        h1 {
+            color: var(--primary);
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(255, 215, 0, 0.3);
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 40px;
+        }
+
+        .status-card {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 215, 0, 0.05);
+            padding: 20px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .status-card h3 {
+            margin: 0;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            opacity: 0.6;
+        }
+
+        .status-card .status-value {
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: var(--primary);
+            margin-top: 10px;
+        }
+
+        .process-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 15px 25px;
+            background: rgba(255, 215, 0, 0.05);
+            border-radius: 12px;
+            transition: 0.3s;
+        }
+
+        .step:hover {
+            background: rgba(255, 215, 0, 0.1);
+        }
+
+        .step-label {
+            font-weight: 500;
+        }
+
+        button {
+            background: var(--primary);
+            color: #000;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(255, 215, 0, 0.4);
+        }
+
+        button:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .logs {
+            margin-top: 30px;
+            background: #000;
+            color: #00FF00;
+            font-family: 'Courier New', monospace;
+            padding: 15px;
+            border-radius: 8px;
+            height: 150px;
+            overflow-y: auto;
+            font-size: 0.85rem;
+        }
+
+        .device-list {
+            margin-top: 20px;
+            display: none;
+        }
+
+        select {
+            background: #1a1f2e;
+            color: #fff;
+            border: 1px solid var(--primary);
+            padding: 8px;
+            border-radius: 4px;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        /* Progress Bar Styles */
+        .progress-container {
+            margin-top: 20px;
+            display: none;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 20px;
+            border: 1px solid var(--primary);
+        }
+
+        .progress-bar-bg {
+            width: 100%;
+            height: 12px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 6px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-bar-fill {
+            height: 100%;
+            background: var(--primary);
+            width: 0%;
+            transition: width 0.5s ease;
+            box-shadow: 0 0 15px var(--primary);
+        }
+
+        .progress-stats {
+            display: flex;
+            justify-content: space-between;
+            font-family: monospace;
+            font-size: 0.9rem;
+            color: var(--primary);
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <header>
+            <h1>MaainHome</h1>
+            <p>USB Kiosk Hub - Control Center</p>
+        </header>
+
+        <div class="status-grid">
+            <div class="status-card">
+                <h3>Bridge Status</h3>
+                <div class="status-value" id="bridge-status">ONLINE</div>
+            </div>
+            <div class="status-card">
+                <h3>Tunnel</h3>
+                <div class="status-value">CONNECTED</div>
+            </div>
+            <div class="status-card">
+                <h3>Active Drives</h3>
+                <div class="status-value" id="drive-count">0</div>
+            </div>
+        </div>
+
+        <div class="process-steps">
+            <div class="step">
+                <span class="step-label">Step 00: Initialize Hub</span>
+                <button onclick="startStation()">Start Station</button>
+            </div>
+            <div class="step">
+                <span class="step-label">Step 01: Identify Device</span>
+                <button onclick="detectDrives()">Detect Drives</button>
+            </div>
+            
+            <div id="device-selector" class="device-list">
+                <select id="drive-select"></select>
+            </div>
+
+            <div class="step">
+                <span class="step-label">Step 02: Format & Clean</span>
+                <button onclick="formatDrive()" id="btn-format" disabled>Format Drive</button>
+            </div>
+            <div class="step">
+                <span class="step-label">Step 03: Burn Kiosk OS</span>
+                <button onclick="makeBootable()" id="btn-boot" disabled>Make Bootable</button>
+            </div>
+
+            <div id="burn-progress-ui" class="progress-container">
+                <div class="progress-stats">
+                    <span id="burn-status">Ready to Burn</span>
+                    <span id="burn-percent">0%</span>
+                </div>
+                <div class="progress-bar-bg">
+                    <div id="burn-fill" class="progress-bar-fill"></div>
+                </div>
+                <div class="progress-stats">
+                    <span id="burn-speed">0 MB/s</span>
+                    <span id="burn-eta">Calculating...</span>
+                </div>
+            </div>
+
+            <div class="step">
+                <span class="step-label">Step 04: Inject Identity</span>
+                <button onclick="copyFiles()" id="btn-copy" disabled>Copy App Files</button>
+            </div>
+        </div>
+
+        <div class="logs" id="console-logs">
+            [SYS] Waiting for initialization...
+        </div>
+    </div>
+
+    <script>
+        function log(msg) {
+            const el = document.getElementById('console-logs');
+            el.innerHTML += `<br>> ${msg}`;
+            el.scrollTop = el.scrollHeight;
+        }
+
+        async function startStation() {
+            log('Initializing station bridge...');
+            try {
+                const res = await fetch('/api/start-station', { method: 'POST' });
+                const data = await res.json();
+                log(data.message);
+                document.getElementById('bridge-status').style.color = '#00FF00';
+            } catch (e) {
+                log('Error: Bridge connection failed');
+            }
+        }
+
+        async function detectDrives() {
+            log('Scanning for USB devices...');
+            try {
+                const res = await fetch('/api/detect-drives');
+                const data = await res.json();
+                const select = document.getElementById('drive-select');
+                select.innerHTML = '<option value="">Select a drive...</option>';
+                
+                if (data.drives.length === 0) {
+                    log('No USB drives detected.');
+                    return;
+                }
+
+                data.drives.forEach(d => {
+                    select.innerHTML += `<option value="${d.name}">${d.model} (${d.size})</option>`;
+                });
+
+                document.getElementById('device-selector').style.display = 'block';
+                document.getElementById('drive-count').innerText = data.drives.length;
+                document.getElementById('btn-format').disabled = false;
+                document.getElementById('btn-boot').disabled = false;
+                document.getElementById('btn-copy').disabled = false;
+                log(`Detected ${data.drives.length} drives.`);
+            } catch (e) {
+                log('Error: Failed to scan for devices');
+            }
+        }
+
+        async function formatDrive() {
+            const drive = document.getElementById('drive-select').value;
+            if (!drive) return alert('Select a drive first');
+            log(`Formatting /dev/${drive}...`);
+            const res = await fetch('/api/format-drive', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drive })
+            });
+            const data = await res.json();
+            log(data.message);
+        }
+
+        function connectProgressStream() {
+            const eventSource = new EventSource('/api/burn-progress');
+            
+            eventSource.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                const progressUI = document.getElementById('burn-progress-ui');
+                const fill = document.getElementById('burn-fill');
+                const percentText = document.getElementById('burn-percent');
+                const statusText = document.getElementById('burn-status');
+                const speedText = document.getElementById('burn-speed');
+                
+                if (data.status === 'running') {
+                    progressUI.style.display = 'block';
+                    fill.style.width = `${data.percent}%`;
+                    percentText.innerText = `${data.percent}%`;
+                    statusText.innerText = 'BURNING...';
+                    speedText.innerText = data.speed;
+                    statusText.style.color = 'var(--primary)';
+                    
+                    // Disable buttons while burning
+                    document.getElementById('btn-boot').disabled = true;
+                    document.getElementById('btn-format').disabled = true;
+                } else if (data.status === 'success') {
+                    progressUI.style.display = 'block';
+                    fill.style.width = '100%';
+                    percentText.innerText = '100%';
+                    statusText.innerText = 'COMPLETE';
+                    statusText.style.color = '#00FF00';
+                    document.getElementById('btn-copy').disabled = false;
+                    log('SUCCESS: OS Burned Successfully.');
+                } else if (data.status === 'error') {
+                    progressUI.style.display = 'block';
+                    statusText.innerText = 'FAILED';
+                    statusText.style.color = '#FF0000';
+                    log(`ERROR: ${data.error}`);
+                }
+            };
+        }
+
+        // Initialize on load
+        window.onload = () => {
+            connectProgressStream();
+        };
+
+        async function makeBootable() {
+            const drive = document.getElementById('drive-select').value;
+            if (!drive) return alert('Select a drive first');
+            log(`Burning OS image to /dev/${drive}... (This may take several minutes)`);
+            
+            // Start the burn process
+            const resp = await fetch('/api/make-bootable', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drive })
+            });
+            
+            document.getElementById('burn-progress-ui').style.display = 'block';
+        }
+
+        async function copyFiles() {
+            const drive = document.getElementById('drive-select').value;
+            if (!drive) return alert('Select a drive first');
+            log(`Injecting identity to /dev/${drive}...`);
+            const res = await fetch('/api/copy-app-files', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drive })
+            });
+            const data = await res.json();
+            log(data.message);
+        }
+    </script>
+</body>
+</html>

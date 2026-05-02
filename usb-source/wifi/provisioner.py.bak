@@ -1,0 +1,224 @@
+#!/usr/bin/env python3
+"""
+MaainHome WiFi Provisioner
+Provides a hotspot + web UI (with SSID scan) to provision WiFi credentials.
+"""
+
+import json
+import subprocess
+import threading
+import time
+import sys
+import os
+import re
+from http.server import HTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+
+# Configuration
+PORT = 8787
+HOTSPOT_SSID = "MaainHome-Setup"
+HOTSPOT_PASS = "maainhome2024"
+TIMEOUT_MINUTES = 20
+VERIFY_HOST = "8.8.8.8"
+CREDENTIALS_FILE = "/home/maainhome/.wifi_configured"
+
+# State
+global_state = {
+	"status": "init",
+	"hotspot_ip": "10.42.0.1",
+	"message": "Starting",
+	"connected": False,
+	"ssids": [],
+}
+
+def log(msg):
+	print(f"[{time.strftime('%H:%M:%S')}] {msg}", file=sys.stderr, flush=True)
+
+def run_cmd(cmd, timeout=10):
+	try:
+		p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=timeout)
+		return p.returncode, p.stdout.strip(), p.stderr.strip()
+	except subprocess.TimeoutExpired:
+		return -1, "", "timeout"
+	except Exception as e:
+		return -1, "", str(e)
+
+def sanitize_input(s):
+	if not s or not isinstance(s, str):
+		return None
+	s = s.strip()
+	if len(s) < 1 or len(s) > 64:
+		return None
+	s = re.sub(r'[;&|`$()\\<>"\']', '', s)
+	return s
+
+def scan_wifi():
+	ssids = []
+	code, out, err = run_cmd("nmcli -t -f SSID,SIGNAL device wifi list", timeout=8)
+	if code == 0 and out:
+		seen = set()
+		for line in out.splitlines():
+			parts = line.split(":", 1)
+			ssid = parts[0].strip() if parts else ""
+			sig = parts[1].strip() if len(parts) > 1 else ""
+			if ssid and ssid not in seen:
+				seen.add(ssid)
+				ssids.append({"ssid": ssid, "signal": sig})
+	return ssids
+
+def get_hotspot_ip():
+	code, out, err = run_cmd("nmcli -t -f IP4.ADDRESS device show wlan0", timeout=3)
+	if code == 0 and out:
+		for line in out.splitlines():
+			if "/" in line:
+				return line.split("/")[0]
+	return "10.42.0.1"
+
+def ensure_hotspot():
+	log("Creating hotspot...")
+	run_cmd("nmcli connection delete 'MaainHome-Setup' 2>/dev/null || true", timeout=3)
+	time.sleep(1)
+	code, out, err = run_cmd(f"nmcli device wifi hotspot ifname wlan0 ssid '{HOTSPOT_SSID}' password '{HOTSPOT_PASS}'", timeout=12)
+	if code == 0:
+		ip = get_hotspot_ip()
+		global_state['hotspot_ip'] = ip
+		log(f"Hotspot created ({ip})")
+		return True
+	else:
+		log(f"Hotspot failed: {err}")
+		return False
+
+def connect_to_wifi(ssid, password):
+	ssid = sanitize_input(ssid)
+	if not ssid or not password:
+		return False, "invalid input"
+	log(f"Connecting to {ssid}...")
+	global_state['status'] = 'connecting'
+	run_cmd("nmcli connection down 'MaainHome-Setup' 2>/dev/null || true", timeout=3)
+	time.sleep(1)
+	code, out, err = run_cmd(f"nmcli device wifi connect '{ssid}' password '{password}' ifname wlan0", timeout=20)
+	if code != 0:
+		log(f"Connect failed: {err}")
+		global_state['status'] = 'failed'
+		ensure_hotspot()
+		return False, err
+
+	time.sleep(3)
+	code, out, err = run_cmd("nmcli -t connection show --active", timeout=4)
+	if ssid in out:
+		global_state['status'] = 'connected'
+		global_state['connected'] = True
+		try:
+			Path(CREDENTIALS_FILE).parent.mkdir(parents=True, exist_ok=True)
+			with open(CREDENTIALS_FILE, 'w', encoding='utf-8') as fh:
+				json.dump({"ssid": ssid, "saved_at": int(time.time())}, fh)
+			log(f"Saved credentials for {ssid}")
+		except Exception as e:
+			log(f"Saving credentials failed: {e}")
+		return True, "ok"
+	else:
+		global_state['status'] = 'failed'
+		ensure_hotspot()
+		return False, 'verify-failed'
+
+HTML = '''<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MaainHome WiFi Setup</title>
+<style>body{font-family:sans-serif;background:#f2f4f8;padding:20px} .box{max-width:520px;margin:0 auto;background:#fff;padding:20px;border-radius:8px} label{display:block;margin:8px 0 4px} select,input{width:100%;padding:10px;margin-bottom:10px} button{padding:10px 14px;background:#4f46e5;color:#fff;border:none;border-radius:6px}</style>
+</head><body><div class="box"><h2>MaainHome WiFi Setup</h2>
+<p id="msg">{message}</p>
+<label for="ssid_select">Choose network</label>
+<select id="ssid_select">{ssid_options}</select>
+<input type="text" id="ssid_input" placeholder="Or enter SSID manually" style="display:none">
+<label for="password">Password</label>
+<input type="password" id="password" placeholder="WiFi password">
+<div style="display:flex;gap:8px"><button id="refresh">Refresh</button><button id="submit">Connect</button></div>
+<div id="status" style="margin-top:12px"></div>
+</div>
+<script>
+async function fetchSsids(){
+  try{
+	const r=await fetch('/ssids');
+	const j=await r.json();
+	const sel=document.getElementById('ssid_select');sel.innerHTML='';
+	j.forEach(it=>{const o=document.createElement('option');o.value=it.ssid;o.text=it.ssid+' ('+(it.signal||'')+')';sel.appendChild(o)});
+	const other=document.createElement('option');other.value='__other__';other.text='Other (enter manually)';sel.appendChild(other);
+  }catch(e){console.log('ssids fetch failed',e)}
+}
+document.getElementById('refresh').addEventListener('click',async ()=>{document.getElementById('status').innerText='Scanning...';await fetchSsids();document.getElementById('status').innerText='';});
+document.getElementById('ssid_select').addEventListener('change',e=>{const v=e.target.value;const inp=document.getElementById('ssid_input');if(v==='__other__'){inp.style.display='block';inp.value='';inp.focus()}else{inp.style.display='block';inp.value=v}});
+document.getElementById('submit').addEventListener('click',async ()=>{const sel=document.getElementById('ssid_select');const ssid_val=(sel.value==='__other__')?document.getElementById('ssid_input').value:sel.value;const pwd=document.getElementById('password').value; if(!ssid_val||!pwd){document.getElementById('status').innerText='SSID and password required';return} document.getElementById('status').innerText='Connecting...'; try{const r=await fetch('/connect',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ssid:ssid_val,password:pwd})});const j=await r.json(); if(r.ok){document.getElementById('status').innerText='Connected — finishing...'; setTimeout(()=>location.reload(),2000)}else{document.getElementById('status').innerText=j.error||'Connection failed';}}catch(e){document.getElementById('status').innerText='Network error'}});
+</script></body></html>'''
+
+class Handler(BaseHTTPRequestHandler):
+	def do_GET(self):
+		if self.path in ('/','/setup'):
+			ssid_options = ''
+			for it in global_state.get('ssids',[]):
+				ssid_options += f"<option value=\"{it['ssid']}\">{it['ssid']} ({it['signal']})</option>"
+			ssid_options += '<option value="__other__">Other (enter manually)</option>'
+			body = HTML.format(message=global_state.get('message',''), ssid_options=ssid_options)
+			self.send_response(200); self.send_header('Content-Type','text/html'); self.end_headers(); self.wfile.write(body.encode('utf-8'))
+		elif self.path == '/ssids':
+			ss = scan_wifi()
+			global_state['ssids'] = ss
+			self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps(ss).encode('utf-8'))
+		elif self.path == '/status':
+			self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps(global_state).encode('utf-8'))
+		else:
+			self.send_error(404)
+
+	def do_POST(self):
+		if self.path == '/connect':
+			length = int(self.headers.get('Content-Length',0))
+			body = self.rfile.read(length).decode('utf-8')
+			try:
+				data = json.loads(body)
+				ssid = data.get('ssid','')
+				pwd = data.get('password','')
+				if not ssid or not pwd:
+					self.send_response(400); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'error':'missing'}).encode('utf-8'))
+					return
+				threading.Thread(target=connect_to_wifi, args=(ssid,pwd), daemon=True).start()
+				self.send_response(200); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'status':'connecting'}).encode('utf-8'))
+			except Exception as e:
+				self.send_response(400); self.send_header('Content-Type','application/json'); self.end_headers(); self.wfile.write(json.dumps({'error':str(e)}).encode('utf-8'))
+		else:
+			self.send_error(404)
+
+def timeout_watch():
+	time.sleep(TIMEOUT_MINUTES*60)
+	log('Timeout reached, exiting')
+	os._exit(0)
+
+def main():
+	# If already configured, exit (boot script may handle validation)
+	if Path(CREDENTIALS_FILE).exists():
+		log('Credentials exist, exiting provisioner')
+		return 0
+
+	# Scan for SSIDs before hotspot
+	try:
+		global_state['ssids'] = scan_wifi()
+	except Exception:
+		global_state['ssids'] = []
+
+	# Start hotspot
+	if not ensure_hotspot():
+		log('Failed to create hotspot')
+		return 1
+
+	global_state['status'] = 'ready'
+	global_state['message'] = f"Connect to '{HOTSPOT_SSID}' and open http://{global_state.get('hotspot_ip','10.42.0.1')}:{PORT}/setup"
+
+	threading.Thread(target=timeout_watch, daemon=True).start()
+
+	server = HTTPServer(('0.0.0.0', PORT), Handler)
+	log(f"Serving on {PORT}")
+	try:
+		server.serve_forever()
+	except KeyboardInterrupt:
+		pass
+	return 0
+
+if __name__ == '__main__':
+	sys.exit(main())

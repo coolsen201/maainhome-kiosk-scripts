@@ -1,118 +1,144 @@
 #!/bin/bash
 # ==========================================================
-# MaainHome Kiosk - Boot Initialization Orchestrator v2.0
+# MaainHome Kiosk - Boot Initialization Orchestrator v3.0
 # ==========================================================
 # Full startup sequence:
-#   1. Ensure internet (WiFi prompt if needed)
-#   2. If not registered → show PIN screen, wait for approval
-#   3. Sync latest app from git
-#   4. Start Cloudflare tunnel (if configured)
-#   5. Launch Chromium in kiosk mode
+#   1. Switch to graphical TTY (in case provisioner was on TTY1)
+#   2. Wait for internet (WiFi provisioner handles hotspot setup)
+#   3. If registered → validate remote approval (optional, non-blocking)
+#   4. Sync latest app from git
+#   5. Start Cloudflare tunnel (if configured)
+#   6. Launch Chromium in kiosk mode
+#
+# FIRST BOOT: No .env file exists → launch Chromium directly.
+#             The React app handles registration + approval.
 # ==========================================================
 
 SCRIPTS_DIR="/home/maainhome/scripts"
 ENV_FILE="/home/maainhome/.env"
 APP_DIR="/home/maainhome/app"
 CCC_BASE_URL="https://maainhome-ccc.vercel.app"
-REAPPROVAL_REASON_FILE="/tmp/maainhome_reapproval_reason"
 
 log() { echo "[$(date '+%H:%M:%S')] $*"; }
 
-clear_registration() {
-    rm -f "$ENV_FILE"
-}
+# Ensure we have a display for any graphical tools
+export DISPLAY=:0
+export XAUTHORITY=/home/maainhome/.Xauthority
 
-set_reapproval_reason() {
-    echo "$1" > "$REAPPROVAL_REASON_FILE"
-}
 
-approval_expired_locally() {
-    if [ -z "$APPROVED_UNTIL" ]; then
-        return 1
-    fi
-
-    now_epoch=$(date -u +%s)
-    expiry_epoch=$(date -u -d "$APPROVED_UNTIL" +%s 2>/dev/null || echo 0)
-    [ "$expiry_epoch" -gt 0 ] && [ "$now_epoch" -ge "$expiry_epoch" ]
-}
-
-validate_remote_approval() {
-    if [ -z "$KIOSK_UUID" ]; then
-        set_reapproval_reason "missing_registration"
-        return 1
-    fi
-
-    STATUS_JSON=$(curl -s --max-time 10 "${CCC_BASE_URL}/api/status?uuid=${KIOSK_UUID}")
-    REMOTE_STATUS=$(echo "$STATUS_JSON" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
-
-    if [ "$REMOTE_STATUS" = "approved" ]; then
-        REMOTE_EXPIRES=$(echo "$STATUS_JSON" | grep -o '"expires_at":"[^"]*"' | cut -d'"' -f4)
-        if [ -n "$REMOTE_EXPIRES" ]; then
-            sed -i '/^APPROVED_UNTIL=/d' "$ENV_FILE" 2>/dev/null || true
-            echo "APPROVED_UNTIL=${REMOTE_EXPIRES}" >> "$ENV_FILE"
-            export APPROVED_UNTIL="$REMOTE_EXPIRES"
-        fi
-        return 0
-    fi
-
-    if [ "$REMOTE_STATUS" = "disabled" ] || [ "$REMOTE_STATUS" = "not_found" ]; then
-        if [ "$REMOTE_STATUS" = "disabled" ]; then
-            set_reapproval_reason "disabled"
-        else
-            set_reapproval_reason "not_found"
-        fi
-        return 1
-    fi
-
-    return 0
-}
-
-# ─── STEP 1: Ensure Internet ───────────────────────────────
-log "Step 1: Checking internet connection..."
-bash "${SCRIPTS_DIR}/wifi-setup.sh"
-if [ $? -ne 0 ]; then
-    log "ERROR: Cannot connect to internet. Cannot proceed."
-    # Show error screen
-    xterm -fullscreen -title "MaainHome - No Internet" \
-          -bg black -fg red -fs 16 \
-          -e "echo 'ERROR: No internet connection. Please press Ctrl+Shift+W to setup WiFi.'; sleep 9999"
+# ─── Browser Detection ──────────────────────────────────
+if command -v chromium-browser >/dev/null 2>&1; then
+    BROWSER="chromium-browser"
+elif command -v google-chrome >/dev/null 2>&1; then
+    BROWSER="google-chrome"
+elif command -v chromium >/dev/null 2>&1; then
+    BROWSER="chromium"
+else
+    log "ERROR: No supported browser found (chromium-browser, google-chrome, or chromium)"
     exit 1
 fi
+log "Using browser: $BROWSER"
+
+# ─── STEP 0: Switch to graphical TTY ─────────────────────
+# The WiFi provisioner uses TTY1 for the QR code display.
+# We must switch back to TTY2 (the X session) for Chromium.
+log "Step 0: Switching to graphical display (TTY2)..."
+chvt 2 2>/dev/null || true
+
+# ─── STEP 1: Wait for Internet ───────────────────────────
+log "Step 1: Checking internet connection..."
+# Wait a few seconds for networking to stabilize after handover
+sleep 5
+
+INTERNET_WAIT=0
+while ! ping -c 1 -W 2 8.8.8.8 >/dev/null 2>&1; do
+    INTERNET_WAIT=$((INTERNET_WAIT + 1))
+    
+    # Only show instructions if we've failed for at least 15 seconds (5 attempts)
+    if [ $INTERNET_WAIT -eq 5 ]; then
+        log "No internet after 15s. Showing instructions while provisioner runs..."
+        # Show a non-blocking info screen on the display
+        xterm -fullscreen -title "MaainHome Setup" \
+              -bg black -fg red -fs 16 \
+              -e "
+echo ''
+echo '  ╔════════════════════════════════════════════╗'
+echo '  ║         MaainHome - WiFi Setup             ║'
+echo '  ╠════════════════════════════════════════════╣'
+echo '  ║                                            ║'
+echo '  ║  1. On your phone/laptop:                  ║'
+echo '  ║     Connect to WiFi: MaainHome-Setup       ║'
+echo '  ║     Password: maainhome2024                ║'
+echo '  ║                                            ║'
+echo '  ║  2. Open browser and go to:               ║'
+echo '  ║     http://10.42.0.1:8787/setup            ║'
+echo '  ║                                            ║'
+echo '  ║  3. Select your WiFi and enter password    ║'
+echo '  ║                                            ║'
+echo '  ╚════════════════════════════════════════════╝'
+echo ''
+echo '  Waiting for network to stabilize...'
+echo '  (If you just entered credentials, please wait 30 seconds)'
+sleep 20
+" 2>/dev/null || true
+    fi
+    sleep 3
+    log "Still waiting for internet... (attempt $INTERNET_WAIT)"
+done
 log "✅ Internet connected."
 
-# ─── STEP 2: Check Registration ───────────────────────────
-log "Step 2: Checking device registration..."
-if [ ! -f "$ENV_FILE" ] || ! grep -q "PERMANENT_SECURE_KEY" "$ENV_FILE"; then
-    log "Device not registered. Starting PIN registration flow..."
-    bash "${SCRIPTS_DIR}/kiosk-registration.sh"
-    if [ $? -ne 0 ]; then
-        log "ERROR: Registration failed."
-        exit 1
+# ─── STEP 2: Handle Registration ─────────────────────────
+# On FIRST BOOT there is no .env file.
+if [ ! -f "$ENV_FILE" ]; then
+    log "No .env file found → First boot or unregistered device."
+    log "Running registration flow..."
+    
+    if [ -f "${SCRIPTS_DIR}/kiosk-registration.sh" ]; then
+        # Run registration and WAIT for it to finish (exit 0)
+        bash "${SCRIPTS_DIR}/kiosk-registration.sh"
+        
+        # After registration finishes, we need to reload the .env
+        if [ -f "$ENV_FILE" ]; then
+            log "Registration successful. Loading new .env..."
+            set -a
+            source "$ENV_FILE" 2>/dev/null || true
+            set +a
+        else
+            log "ERROR: Registration finished but no .env was created. Retrying..."
+            exec bash "$0" # Restart the whole init script
+        fi
+    else
+        log "ERROR: kiosk-registration.sh not found! Launching app in guest mode..."
+    fi
+else
+    log "Step 2: .env found → loading keys..."
+    # Safely load .env
+    set -a
+    source "$ENV_FILE" 2>/dev/null || true
+    set +a
+    log "Loaded .env. KIOSK_UUID=${KIOSK_UUID:0:8}..."
+
+    # Optional remote approval check
+    if [ -n "$KIOSK_UUID" ]; then
+        log "Checking remote approval status..."
+        STATUS_JSON=$(curl -s --max-time 8 "${CCC_BASE_URL}/api/status?uuid=${KIOSK_UUID}" 2>/dev/null || echo "")
+        REMOTE_STATUS=$(echo "$STATUS_JSON" | grep -o '"status":"[^"]*"' | cut -d'"' -f4)
+        log "Remote status: ${REMOTE_STATUS:-unknown}"
+
+        if [ "$REMOTE_STATUS" = "disabled" ]; then
+            log "Device is DISABLED by CCC. Removing registration and restarting..."
+            rm -f "$ENV_FILE"
+            exec bash "$0"
+        fi
     fi
 fi
 
-# Load keys
-export $(grep -v '^#' "$ENV_FILE" | xargs)
-log "✅ Device registered. Key loaded: ${PERMANENT_SECURE_KEY:0:8}..."
 
-if approval_expired_locally; then
-    log "Approval expired locally. Clearing stored registration and restarting approval flow..."
-    set_reapproval_reason "approval_expired"
-    clear_registration
-    exec bash "${SCRIPTS_DIR}/kiosk-init.sh"
-fi
-
-if ! validate_remote_approval; then
-    log "Remote approval is no longer valid. Clearing stored registration and restarting approval flow..."
-    clear_registration
-    exec bash "${SCRIPTS_DIR}/kiosk-init.sh"
-fi
-
-# ─── STEP 3: Sync Latest App ──────────────────────────────
+# ─── STEP 3: Sync Latest App ─────────────────────────────
 log "Step 3: Syncing latest application..."
 if [ -f "${SCRIPTS_DIR}/app-sync.sh" ]; then
-    bash "${SCRIPTS_DIR}/app-sync.sh"
-    log "✅ App sync complete."
+    timeout 30 bash "${SCRIPTS_DIR}/app-sync.sh" 2>/dev/null || log "WARNING: app-sync timed out or failed, continuing..."
+    log "✅ App sync done."
 else
     log "WARNING: app-sync.sh not found, skipping."
 fi
@@ -125,23 +151,28 @@ if [ -f "$CONFIG_FILE" ] && [ -x "/usr/local/bin/cloudflared" ]; then
     sleep 2
     log "✅ Cloudflare tunnel started."
 else
-    log "Step 4: Cloudflare not configured, skipping tunnel."
+    log "Step 4: Cloudflare not configured, skipping."
 fi
 
 # ─── STEP 5: Launch Kiosk App ────────────────────────────
 log "Step 5: Launching MaainHome Station..."
-# Wait a moment for any local server to start
-sleep 3
+sleep 2
 
-exec chromium-browser \
+exec "$BROWSER" \
+    --kiosk \
+    --no-first-run \
+    --no-default-browser-check \
     --noerrdialogs \
     --disable-infobars \
     --disable-translate \
-    --no-first-run \
-    --fast \
-    --disable-gpu \
+    --password-store=basic \
+    --use-fake-ui-for-media-stream \
+    --autoplay-policy=no-user-gesture-required \
+    --disable-session-crashed-bubble \
+    --disable-search-engine-choice-screen \
+    --disable-features=PrivacySandboxSettings4,DbusSecretPortal,Translate \
     --no-sandbox \
+    --disable-gpu \
     --test-type \
-    --kiosk \
     "https://www.maahome.in/home?secure_key=${PERMANENT_SECURE_KEY}&kiosk_uuid=${KIOSK_UUID}"
 
